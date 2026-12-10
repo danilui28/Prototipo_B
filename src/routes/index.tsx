@@ -1,23 +1,6 @@
-import { createFileRoute } from "@tanstack/react-router";
-
-// The home route ships no og:image, so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
-export const Route = createFileRoute("/")({
-  component: Index,
-});
-
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
-function Index() {
-  return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
-    </div>
-  );
-}
+import {createFileRoute, useNavigate} from '@tanstack/react-router';
+import {useEffect} from 'react';
+import {Dashboard} from '@/components/gestion/dashboard';
+import {useSession} from '@/components/gestion/session';
+export const Route=createFileRoute('/')({head:()=>({meta:[{title:'Dashboard | Gestión de Entregas e Inventario'},{name:'description',content:'Panel de control de entregas, clientes e inventario.'},{property:'og:title',content:'Gestión de Entregas e Inventario'},{property:'og:description',content:'Control de entregas e inventario.'},{property:'og:type',content:'website'},{name:'twitter:card',content:'summary'}]}),component:Index});
+function Index(){const {user,ready}=useSession();const navigate=useNavigate();useEffect(()=>{if(ready&&user)navigate({to:'/dashboard',replace:true});},[user,ready,navigate]);return <Dashboard/>;}

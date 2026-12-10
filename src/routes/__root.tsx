@@ -8,7 +8,14 @@ import {
   Scripts,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { useRouterState } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
+import type { User } from "@supabase/supabase-js";
+import { supabase } from "@/integrations/supabase/client";
+import { SessionContext } from "@/components/gestion/session";
+import { Shell } from "@/components/gestion/shell";
+import { Toaster } from "sonner";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
@@ -81,11 +88,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Lovable App" },
-      { name: "description", content: "Lovable Generated Project" },
+      { title: "Gestión de Entregas e Inventario" },
+      { name: "description", content: "Control de clientes, inventario y entregas en un solo lugar." },
       { name: "author", content: "Lovable" },
-      { property: "og:title", content: "Lovable App" },
-      { property: "og:description", content: "Lovable Generated Project" },
+      { property: "og:title", content: "Gestión de Entregas e Inventario" },
+      { property: "og:description", content: "Control de clientes, inventario y entregas en un solo lugar." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "twitter:site", content: "@Lovable" },
@@ -95,7 +102,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         rel: "stylesheet",
         href: appCss,
       },
-      { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
+      { rel: "icon", href: "/favicon.svg", type: "image/svg+xml" },
+      { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Inter:wght@400;450;500;550;600;650;700&display=swap" },
     ],
   }),
   shellComponent: RootShell,
@@ -106,7 +114,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootShell({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="es">
       <head>
         <HeadContent />
       </head>
@@ -120,11 +128,30 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
-
-  return (
-    <QueryClientProvider client={queryClient}>
-      {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-      <Outlet />
-    </QueryClientProvider>
-  );
+  return <QueryClientProvider client={queryClient}><SessionLayout /></QueryClientProvider>;
+}
+function SessionLayout() {
+  const { queryClient } = Route.useRouteContext();
+  const router = useRouter();
+  const path = useRouterState({select:s=>s.location.pathname});
+  const [user,setUser] = useState<User|null>(null);
+  const [ready,setReady] = useState(false);
+  useEffect(()=>{
+    supabase.auth.getSession().then(({data})=>{setUser(data.session?.user??null);setReady(true);});
+    const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{
+      if (!['SIGNED_IN','SIGNED_OUT','USER_UPDATED'].includes(event)) return;
+      setUser(session?.user??null);
+      router.invalidate();
+      if(event!=='SIGNED_OUT') queryClient.invalidateQueries();
+    });
+    return ()=>subscription.unsubscribe();
+  },[router,queryClient]);
+  const roles=useQuery({queryKey:['session-role',user?.id],enabled:!!user,queryFn:async()=>{
+    if(!user)return '';
+    const r=await supabase.rpc('has_role',{_user_id:user.id,_role:'administrador'});
+    if(r.data)return 'administrador';
+    const v=await supabase.rpc('has_role',{_user_id:user.id,_role:'encargado'});
+    return v.data?'encargado':'';
+  }});
+  return <SessionContext.Provider value={{user,ready,role:roles.data??''}}>{path==='/auth'?<Outlet/>:<Shell><Outlet/></Shell>}<Toaster richColors position="top-right"/></SessionContext.Provider>;
 }
